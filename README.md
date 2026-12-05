@@ -1,0 +1,215 @@
+# Hospital Management System (HMS)
+
+A full-stack, role-based web application for digitizing day-to-day hospital operations — patient registration, doctor consultation, prescriptions, billing, and medicine dispensing — built with **Java (Spring Boot)**, **JSP**, and **MySQL**.
+
+---
+
+## 1. Proposal Highlights (for presentation)
+
+Quick talking points to open the discussion with professors:
+
+- **Real-world problem:** Small and mid-size hospitals/clinics in India still rely on paper registers and Excel sheets for patient records, billing, and medicine stock — leading to lost records, billing errors, and slow patient flow.
+- **Solution:** A single web platform where every stakeholder (Admin, Doctor, Receptionist, Pharmacist, Patient) has a dedicated, role-restricted dashboard, and all data lives in one relational database.
+- **Core idea that ties the system together:** a patient cannot receive medicine until the pharmacist sees their outstanding bill balance reach ₹0 — demonstrating a real cross-department business rule, not just basic CRUD screens.
+- **Full stack, not a toy app:** layered architecture (Controller → Service → Repository → Database), server-rendered views, relational schema with unique-constraint validation (Aadhaar number, login credentials), and session-based authentication per role.
+- **Academically relevant skills demonstrated:** Spring Boot/Spring MVC, JPA/Hibernate ORM, relational database design, server-side rendering with JSP/JSTL, MVC architectural pattern, Maven build lifecycle, and exception handling.
+- **Scalable scope:** the architecture already supports adding more roles/modules (the plan below lists exactly what will be added next — see [Section 9](#9-future-enhancements--roadmap)), so the project can grow across a semester instead of being "finished" on day one.
+- **Deployable today:** runs locally end-to-end against a real MySQL database, with working login flows for every implemented role, ready to demo live.
+
+---
+
+## 2. Problem Statement
+
+Hospitals and clinics that still manage patients, appointments, billing, and medicine stock manually face:
+
+- Duplicate or lost patient records (no unique identity check across visits).
+- No single source of truth shared between reception, doctors, and the pharmacy.
+- Medicines being handed out before payment is settled, due to no enforced check between billing and dispensing.
+- No quick way for staff to search/filter patient records or for admins to see hospital-wide activity at a glance.
+
+## 3. Objectives
+
+1. Build a **single web application** that every hospital role (Admin, Doctor, Receptionist, Pharmacist, Patient) logs into separately, each seeing only the screens relevant to their job.
+2. Enforce a **unique digital identity** per patient (Aadhaar card number + phone number) to prevent duplicate records.
+3. Model the **real clinical/administrative workflow**: registration → consultation → prescription → billing → medicine dispensing.
+4. Give **Admin** a management console to add/update/remove staff of every role and review hospital-wide data.
+5. Practice and demonstrate a clean **layered MVC architecture** with a relational database backing it, as a foundation that can be extended with more features over time.
+
+## 4. Use Case / Workflow
+
+**Patient journey:**
+
+1. A patient registers online (`/patients/register-page`) or walks in and is registered by a **Receptionist**, using name, age, gender, phone number, address, and Aadhaar number (both phone and Aadhaar are enforced unique in the database).
+2. The patient is seen by a **Doctor**, who records medical history, instructions, recommendations, remarks, department, and prescribed medicines against that patient's record.
+3. The **Receptionist** calculates and updates the bill (consultation + medicine charges) and records how much the patient has paid, tracking the remaining balance.
+4. The **Pharmacist** checks the patient's balance before dispensing medicine — medicines are only marked as given once the outstanding balance reaches ₹0.
+5. The patient can log back in with their phone number + Aadhaar number to view their own dashboard.
+
+**Admin oversight:** the Admin logs in separately and can register, update, or remove Doctors, Pharmacists, Receptionists, Nurses, and Support Staff, and browse all registered patients.
+
+---
+
+## 5. Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Language | Java 17 |
+| Backend Framework | Spring Boot 3.5.4 (Spring MVC, Spring Data JPA) |
+| ORM | Hibernate |
+| View Layer | JSP (JavaServer Pages) + JSTL, rendered by embedded Tomcat/Jasper |
+| Styling | Custom CSS (hand-rolled theme, no CSS framework) |
+| Database | MySQL 8 |
+| Build Tool | Maven |
+| Boilerplate reduction | Lombok |
+| Dev productivity | Spring Boot DevTools (auto-restart on code changes) |
+| Authentication | Custom session-based auth per role (`HttpSession`), separate login/table per role |
+
+This is a **server-side rendered MVC application**: every page the browser receives is generated by the server (Controller → Service → Repository → JSP view) rather than a separate JS frontend calling a REST API.
+
+## 6. System Architecture
+
+```
+Browser (JSP pages)
+        │
+        ▼
+Controller layer   →  handles HTTP routes, session checks (per role)
+        │
+        ▼
+Service layer      →  business rules (e.g. duplicate-Aadhaar check,
+        │               payment-before-dispensing rule)
+        ▼
+Repository layer   →  Spring Data JPA interfaces
+        │
+        ▼
+MySQL (hospital_db) →  one table per entity, Hibernate-managed schema
+```
+
+Each hospital role (Admin, Doctor, Receptionist, Pharmacist, Patient) has its own Controller, Service, and Repository, which keeps each role's logic independent and easy to extend.
+
+## 7. Database Design
+
+Core entities (JPA-managed tables in `hospital_db`):
+
+| Entity | Purpose | Notable constraints |
+|---|---|---|
+| `Patient` | Patient demographics, medical history, prescriptions, billing fields, visit/admission dates | `aadhar_card_no` unique |
+| `Doctor`, `Pharmacist`, `Receptionist`, `Nurse`, `SupportStaff` | Staff accounts per role | own login table per role |
+| `Admin` | Administrator accounts | `username` unique |
+| `Appointment` | Appointment booking records | linked to patient |
+| `Medicine` | Medicine inventory | — |
+| `User` | Generic account table used by a shared `/auth/login` endpoint | role-tagged |
+
+Billing is currently tracked directly on the `Patient` record (`billAmount`, `amountPaid`, `amountBalence`) rather than a separate ledger — see roadmap below for turning this into a dedicated billing module.
+
+## 8. Feature Breakdown by Role
+
+**Admin** (`/admin/...`)
+- Secure login, dashboard
+- Register/update/delete staff: Doctor, Pharmacist, Receptionist, Nurse, Support Staff
+- View all patients
+- Role-filtered management screens (`/admin/manage?role=DOCTOR`, etc.)
+
+**Doctor** (`/doctor/...`)
+- Secure login, dashboard with today's/all appointments
+- View all patients
+- Add new patient (with duplicate-Aadhaar protection and a friendly error message)
+- Edit patient: medicines, medical history, instructions, recommendations, remarks, department
+- Delete patient
+
+**Receptionist** (`/receptionist/...`)
+- Secure login, dashboard with appointment filtering
+- Register/view/edit/delete patients
+- Update billing fields (amount paid/balance)
+
+**Pharmacist** (`/pharmacist/...`)
+- Secure login, dashboard
+- View patient list and payment status
+- Update medicine-dispensed status (enforced against outstanding balance)
+- Manage medicine inventory (add/edit/delete — basic screens, styling pending, see roadmap)
+
+**Patient (online self-service)** (`/patients/...`)
+- Self-registration (phone number + Aadhaar as identity)
+- Login with phone number + Aadhaar
+- View own dashboard
+
+**Public site** (`/home`, `/dashboard`, `/aboutUs`)
+- Landing page, hospital info, role-specific login portal links
+
+## 9. Future Enhancements / Roadmap
+
+Honest, concrete next steps — useful to show professors this is planned as an evolving project, not a finished, closed one:
+
+- **Finish the Nurse module UI** — the Nurse controller and service logic already exist; the corresponding login/dashboard/CRUD JSP views still need to be built.
+- **Password security** — move from plain-text password comparison to hashed passwords (e.g. BCrypt via Spring Security), currently disabled for simplicity during development.
+- **Wire up the Bill module** — a dedicated `Bill` entity/controller/service already exists in the codebase but isn't yet connected to the patient billing flow; finish integrating it so billing becomes its own auditable record instead of fields on `Patient`.
+- **Style the remaining admin screens** — `admin-register`, `add-medicine`, and `view-medicines` pages are functional but still need the visual theme applied to match the rest of the app.
+- **Appointment reminders** — email/SMS notification when an appointment is booked or approaching.
+- **Analytics dashboard** — charts for daily revenue, patient inflow, and department-wise load for the Admin.
+- **REST API layer** — expose key operations as JSON APIs so a future mobile app or external system could integrate.
+- **Audit logging** — track who changed a patient/billing record and when.
+
+## 10. Getting Started
+
+### Prerequisites
+- Java 17+
+- Maven 3.6+
+- MySQL 8
+
+### Setup
+```bash
+# 1. Configure the database connection in:
+#    src/main/resources/application.properties
+spring.datasource.url=jdbc:mysql://localhost:3306/hospital_db
+spring.datasource.username=root
+spring.datasource.password=your_password
+spring.jpa.hibernate.ddl-auto=update
+
+# 2. Build and run
+mvn clean install
+mvn spring-boot:run
+
+# 3. Open in browser
+http://localhost:8080/home
+```
+Hibernate creates/updates the schema automatically on first run (`ddl-auto=update`) — no manual SQL scripts needed.
+
+### Role-specific logins
+- Admin: `/admin/login`
+- Doctor: `/doctor/login`
+- Receptionist: `/receptionist/login`
+- Pharmacist: `/pharmacist/login`
+- Patient (self-service): `/patients/login`
+
+## 11. Project Structure
+
+```
+Hospital-Management-System
+├── src/main/java/com/hospital/management
+│   ├── HospitalManagementSystemApplication.java
+│   ├── config/            # NoCacheInterceptor, WebConfig
+│   ├── controller/        # one controller per role + shared/public routes
+│   ├── exception/         # GlobalExceptionHandler, PatientNotFoundException
+│   ├── models/             # JPA entities
+│   ├── repository/        # Spring Data JPA repositories
+│   └── service/           # business logic per role
+├── src/main/resources
+│   ├── application.properties
+│   └── static/images
+├── src/main/webapp/WEB-INF/views   # JSP pages (one set per role + shared pages)
+├── src/test/java/...       # Spring Boot test scaffold
+└── pom.xml
+```
+
+## 12. Learning Outcomes
+
+Skills this project is intended to demonstrate for evaluation:
+
+- Designing a normalized relational schema with real-world constraints (unique Aadhaar/username, foreign-key relationships).
+- Implementing the MVC pattern end-to-end in Spring Boot with server-rendered views.
+- Session-based, role-specific authentication and authorization.
+- Translating a real operational workflow (hospital admission → billing → dispensing) into enforced application logic rather than just UI screens.
+- Using an ORM (Hibernate/JPA) instead of hand-written SQL for day-to-day data access.
+
+## 13. License
+
+MIT License.
